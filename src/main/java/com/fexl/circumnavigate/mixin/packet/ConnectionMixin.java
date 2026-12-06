@@ -32,7 +32,7 @@ public abstract class ConnectionMixin {
                 return;
             }
 
-            original.call(PacketTransformer.process(packet, player), listener);
+            original.call(PacketTransformer.process(packet, player, false), listener);
         }
         else original.call(packet, listener);
     }
@@ -48,7 +48,7 @@ public abstract class ConnectionMixin {
             return;
         }
 
-        original.call(PacketTransformer.process(packet, player), listener, flush);
+        original.call(PacketTransformer.process(packet, player, true), listener, flush);
     }
 
     @Unique

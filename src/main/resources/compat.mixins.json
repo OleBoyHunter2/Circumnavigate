@@ -4,6 +4,10 @@
   "plugin": "com.fexl.circumnavigate.compat.CompatMixinConfigPlugin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "c2me.PlayerNoTickLoaderMixin",
+    "scalablelux.SchedulingUtilMixin",
+    "scalablelux.StarLightEngineMixin",
+    "scalablelux.StarLightInterfaceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

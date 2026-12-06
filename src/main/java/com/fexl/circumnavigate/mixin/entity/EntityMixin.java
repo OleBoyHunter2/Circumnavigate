@@ -4,6 +4,8 @@
 
 package com.fexl.circumnavigate.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.fexl.circumnavigate.core.DimensionTransformer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -74,11 +76,11 @@ public abstract class EntityMixin {
 	/**
 	 * Checks if an entity is colliding with a block. Modified to support wrapped worlds.
 	 */
-	@Redirect(method = "isColliding", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/shapes/Shapes;joinIsNotEmpty(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Z"))
-	public boolean wrapAABB(VoxelShape shape1, VoxelShape shape2, BooleanOp resultOperator) {
+	@WrapOperation(method = "isColliding", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/shapes/Shapes;joinIsNotEmpty(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Z"))
+	public boolean wrapAABB(VoxelShape shape1, VoxelShape shape2, BooleanOp resultOperator, Operation<Boolean> original) {
 		AABB empty = new AABB(0, 0, 0, 0, 0, 0);
 		VoxelShape result = Shapes.create(level.getTransformer().SSO().AABoundingBox.unwrap(shape1.isEmpty() ? empty : shape1.bounds(), shape2.isEmpty() ? empty : shape2.bounds()));
-		return Shapes.joinIsNotEmpty(shape1, result, resultOperator);
+		return original.call(shape1, result, resultOperator);
 	}
 
 	@Inject(method = "distanceTo", at = @At("HEAD"), cancellable = true)
@@ -96,16 +98,16 @@ public abstract class EntityMixin {
 		cir.setReturnValue(level.getTransformer().SSO().Vector3D.sqrDistToBounds(vec, new Vec3(thiz.getX(), thiz.getY(), thiz.getZ())));
 	}
 
-	@Redirect(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At(value="INVOKE", target ="Lnet/minecraft/world/entity/Entity;getX()D", ordinal = 0))
-	public double modifyGetX(Entity entity) {
+	@WrapOperation(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At(value="INVOKE", target ="Lnet/minecraft/world/entity/Entity;getX()D", ordinal = 0))
+	public double modifyGetX(Entity entity, Operation<Double> original) {
 		DimensionTransformer transformer = level.getTransformer();
-		return transformer.Coord.X.unwrap(thiz.getX(), entity.getX());
+		return transformer.Coord.X.unwrap(thiz.getX(), original.call(entity).doubleValue());
 	}
 
-	@Redirect(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At(value="INVOKE", target ="Lnet/minecraft/world/entity/Entity;getZ()D", ordinal = 0))
-	public double modifyGetZ(Entity entity) {
+	@WrapOperation(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At(value="INVOKE", target ="Lnet/minecraft/world/entity/Entity;getZ()D", ordinal = 0))
+	public double modifyGetZ(Entity entity, Operation<Double> original) {
 		DimensionTransformer transformer = level.getTransformer();
-		return transformer.Coord.Z.unwrap(thiz.getZ(), entity.getZ());
+		return transformer.Coord.Z.unwrap(thiz.getZ(), original.call(entity).doubleValue());
 	}
 
 

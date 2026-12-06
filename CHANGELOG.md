@@ -1,5 +1,4 @@
-# Unreleased
-
+# 0.7.2+26.3
 - Added multiplayer commands: `/circumnavigate` (alias `/circ`) with `info`, `list`, `set`, `bounds`, `shift`, `wrappedworldgen`, `preset`, `disable` and `save`. They require gamemaster permission and apply changes to a running server without a restart.
 - Runtime changes now update the level transformer, the chunk distance manager and its child trackers, every player's tracking view, and all connected clients. Wrapped entities and players are moved back inside the new bounds, and the client's view/simulation distance is re-limited to the new world size.
 - Wrapping settings are pushed to clients during configuration and again during play, so changes made while connected take effect immediately. Settings are persisted to `level.dat` after every change.
@@ -7,8 +6,7 @@
 - Re-send the player's chunk view at the new client coordinates after a large teleport, so chunks that crossed the wrap are not dropped by the client's chunk storage.
 - Chunk generation is now cancelled for chunks outside the wrapping bounds, including the 26.3 terrain step.
 - Fixed negative chunk coordinates being truncated instead of floored when computing the player's client chunk.
-
-# 0.7+26.3
+- Fixed an invisible wall and rubber-banding at the world bounds in worlds that contain chunks generated past the bounds by older builds. Server collision checks now always read the wrapped chunk.
 
 - Completed the Minecraft 26.3 Fabric port of upstream Circumnavigate 0.7 (Minecraft 1.21.1) with full feature parity.
 - Wrapped world generation for the overworld, nether and end, including density, surface, structure and feature noise.
@@ -16,4 +14,14 @@
 - Wrapping settings GUI, `level.dat` persistence and client/server synchronisation.
 - Restored the F3/F6 debug tooling, dev-mode debug subscriptions and wrap-bound chunk-border gizmos.
 - Added Iris `dimensionBounds` compatibility (compile-only and applied only when Iris is loaded).
+- Fixed a crash on world load with Lithium, and disabled the Lithium optimizations that ignore wrapping.
+- Fixed neighbour shape updates across the world bounds ("Trying to schedule tick in not loaded position" errors).
+- F3 and "copy location" (F3 + C) now show absolute coordinates, however many times you have gone around the world.
+- Fixed TNT, mobs, items, boats and other entities vanishing for players who crossed the world bounds.
+- Fixed the world around players disappearing after riding a vehicle for half a world, and chunks missing after teleporting far.
+- Added support for C2ME and ScalableLux, and fixed a crash with Create: Steam 'n' Rails.
+- Entities, contraptions and settings of other mods (e.g. Create) now work past the world bounds.
+- Block and sky light now cross the world bounds, and sky light no longer leaks into caves next to them. Chunks which already exist keep their old light.
+- Explosions now hurt and push entities across the world bounds, and push entities sideways again.
+- Entities now push each other across the world bounds, compasses point to the closest copy of their target, and display entities keep their offset.
 - Verified with production and dev-mode client quick-play, dedicated-server generation, and seam checks on all dimensions.

@@ -43,28 +43,30 @@ public final class WrappedWorldgen {
 	 * the start of every chunk generation step, so this only saves the repeated record comparison for the hot path.
 	 * Settings are immutable records, so a live settings change always produces a different transformer.
 	 */
-	private static DimensionTransformer cachedTransformer;
-	private static boolean cachedEnabled;
+	private static Guard cachedGuard = new Guard(null, false);
+
+	/** Read and replaced as a whole, as several worldgen threads use it at once. */
+	private record Guard(DimensionTransformer transformer, boolean enabled) {}
 
 	private WrappedWorldgen() {
 	}
 
 	public static boolean isEnabled() {
 		DimensionTransformer transformer = transformer();
-		if (transformer == cachedTransformer) {
-			return cachedEnabled;
+		Guard guard = cachedGuard;
+		if (transformer == guard.transformer()) {
+			return guard.enabled();
 		}
 
-		cachedTransformer = transformer;
-		cachedEnabled = transformer != null
+		boolean enabled = transformer != null
 			&& transformer.isWrapped()
 			&& transformer.wrappingSettings.useWrappedWorldGen();
-		return cachedEnabled;
+		cachedGuard = new Guard(transformer, enabled);
+		return enabled;
 	}
 
 	public static void invalidate() {
-		cachedTransformer = null;
-		cachedEnabled = false;
+		cachedGuard = new Guard(null, false);
 	}
 
 	private static DimensionTransformer transformer() {

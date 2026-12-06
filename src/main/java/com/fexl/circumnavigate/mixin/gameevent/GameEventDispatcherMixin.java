@@ -4,6 +4,8 @@
 
 package com.fexl.circumnavigate.mixin.gameevent;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -15,7 +17,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(GameEventDispatcher.class)
 public abstract class GameEventDispatcherMixin {
@@ -29,8 +30,8 @@ public abstract class GameEventDispatcherMixin {
 		return level.getTransformer().Vector3D.unwrap(event, listener);
 	}
 
-	@Redirect(method = "post", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"))
-	public LevelChunk postChunkMix(ServerChunkCache instance, int chunkX, int chunkZ) {
-		return this.level.getChunkSource().getChunkNow(level.getTransformer().Chunk.X.wrap(chunkX), level.getTransformer().Chunk.Z.wrap(chunkZ));
+	@WrapOperation(method = "post", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"))
+	public LevelChunk postChunkMix(ServerChunkCache instance, int chunkX, int chunkZ, Operation<LevelChunk> original) {
+		return original.call(instance, level.getTransformer().Chunk.X.wrap(chunkX), level.getTransformer().Chunk.Z.wrap(chunkZ));
 	}
 }

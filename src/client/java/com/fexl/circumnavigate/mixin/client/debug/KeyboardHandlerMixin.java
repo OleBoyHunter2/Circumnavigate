@@ -6,10 +6,13 @@ package com.fexl.circumnavigate.mixin.client.debug;
 
 import com.fexl.circumnavigate.Circumnavigate;
 import com.fexl.circumnavigate.client.storage.DebugVariables;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -63,6 +66,19 @@ public abstract class KeyboardHandlerMixin {
 		if (this.handleChunkDebugKeys(event)) {
 			cir.setReturnValue(true);
 		}
+	}
+
+	/**
+	 * Makes "copy location" (F3 + C) copy the absolute position, matching what F3 displays.
+	 */
+	@WrapOperation(method = "handleDebugKeys", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getX()D"))
+	private double circumnavigate$copyWrappedX(LocalPlayer player, Operation<Double> original) {
+		return player.level().getTransformer().Coord.X.wrap(original.call(player).doubleValue());
+	}
+
+	@WrapOperation(method = "handleDebugKeys", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getZ()D"))
+	private double circumnavigate$copyWrappedZ(LocalPlayer player, Operation<Double> original) {
+		return player.level().getTransformer().Coord.Z.wrap(original.call(player).doubleValue());
 	}
 
 	@Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)

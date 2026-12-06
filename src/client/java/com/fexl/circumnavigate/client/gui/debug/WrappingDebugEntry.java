@@ -44,21 +44,21 @@ public class WrappingDebugEntry implements DebugScreenEntry {
 			BlockPos blockPos = entity.blockPosition();
 			ChunkPos chunkPos = ChunkPos.containing(blockPos);
 
-			// Provides the server-side chunk & block position if the player is past the range where they are identical
+			// The position entry shows the absolute position, so show the continuous client-side one once they differ
 			if (transformer.Coord.X.isOver(blockPos.getX()) || transformer.Coord.Z.isOver(blockPos.getZ())) {
 				displayer.addLine(String.format(
 					Locale.ROOT,
-					"Actual Block: %d %d %d",
-					transformer.Coord.X.wrap(blockPos.getX()),
+					"Client Block: %d %d %d",
+					blockPos.getX(),
 					blockPos.getY(),
-					transformer.Coord.Z.wrap(blockPos.getZ())
+					blockPos.getZ()
 				));
 				displayer.addLine(String.format(
 					Locale.ROOT,
-					"Actual Chunk: %d %d %d",
-					transformer.Chunk.X.wrap(chunkPos.x()),
+					"Client Chunk: %d %d %d",
+					chunkPos.x(),
 					SectionPos.blockToSectionCoord(blockPos.getY()),
-					transformer.Chunk.Z.wrap(chunkPos.z())
+					chunkPos.z()
 				));
 			}
 		}

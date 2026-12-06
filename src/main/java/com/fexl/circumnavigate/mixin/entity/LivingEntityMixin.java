@@ -4,6 +4,7 @@
 
 package com.fexl.circumnavigate.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -15,7 +16,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Fix knockback miscalculation
@@ -68,9 +68,9 @@ public abstract class LivingEntityMixin {
         original.call(x, z);
     }
 
-	@Redirect(method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;D)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D"))
-	public double modifyDistTo(Vec3 instance, Vec3 vec) {
+	@WrapOperation(method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;D)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D"))
+	public double modifyDistTo(Vec3 instance, Vec3 vec, Operation<Double> original) {
 		LivingEntity thiz = (LivingEntity) (Object) this;
-		return thiz.level().getTransformer().Vector3D.unwrap(vec, instance).distanceTo(vec);
+		return original.call(thiz.level().getTransformer().Vector3D.unwrap(vec, instance), vec);
 	}
 }

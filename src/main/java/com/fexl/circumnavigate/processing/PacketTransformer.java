@@ -5,6 +5,9 @@
 package com.fexl.circumnavigate.processing;
 
 import com.fexl.circumnavigate.core.DimensionTransformer;
+import com.fexl.circumnavigate.mixin.packet.ClientboundAddEntityPacketAccessor;
+import com.fexl.circumnavigate.mixin.packet.TrackedWaypointChunkAccessor;
+import com.fexl.circumnavigate.mixin.packet.TrackedWaypointPositionAccessor;
 import com.fexl.circumnavigate.storage.TransformerRequests;
 import com.mojang.logging.LogUtils;
 import io.netty.buffer.ByteBuf;
@@ -13,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.PositionAndRotation;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.VibrationParticleOption;
 import net.minecraft.network.FriendlyByteBuf;
@@ -21,13 +25,19 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.PositionPath;
+import net.minecraft.world.entity.PositionStep;
 import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
@@ -35,8 +45,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import net.minecraft.world.waypoints.TrackedWaypoint;
 import org.slf4j.Logger;
 
 import java.lang.reflect.InvocationTargetException;
@@ -71,12 +80,12 @@ public class PacketTransformer {
 	/**
 	 * Uses reflection to determine which packet goes to which transformPacket method.
 	 */
-	public static <T extends PacketListener> Packet<T> process(Packet<T> packet, ServerPlayer player){
+	public static <T extends PacketListener> Packet<T> process(Packet<T> packet, ServerPlayer player, boolean toClient) {
 		Method transformedPacket = methodCache.get(packet.getClass());
 
-		//A method does not exist to handle the packet. Don't transform it
+		//A method does not exist to handle the packet. It is either of no interest or from another mod
 		if(transformedPacket == null) {
-			return packet;
+			return (Packet<T>) processModded(packet, player, toClient);
 		}
 		try {
 			//Process the packet with its transformer method. TODO find a way to automatically register all the overrided transformPacket methods without the use of reflection. Reflection invoking is slow.
@@ -86,6 +95,25 @@ public class PacketTransformer {
 			LOGGER.error("{} couldn't be processed by the transformer!", packet.getClass().getSimpleName());
 			return packet;
 		}
+	}
+
+	private static Packet<?> processModded(Packet<?> packet, ServerPlayer player, boolean toClient) {
+		//Mods extend this packet to send more data along, so it cannot be replaced
+		if(packet instanceof ClientboundAddEntityPacket addEntityPacket) {
+			ClientboundAddEntityPacketAccessor accessor = (ClientboundAddEntityPacketAccessor) addEntityPacket;
+			accessor.circumnavigate$setX(getClientX(player, getServerX(player, addEntityPacket.getX())));
+			accessor.circumnavigate$setZ(getClientZ(player, getServerZ(player, addEntityPacket.getZ())));
+			return packet;
+		}
+		if(packet instanceof ClientboundCustomPayloadPacket(CustomPacketPayload payload)) {
+			CustomPacketPayload newPayload = ModdedPackets.process(payload, player, toClient);
+			return newPayload == payload ? packet : new ClientboundCustomPayloadPacket(newPayload);
+		}
+		if(packet instanceof ServerboundCustomPayloadPacket(CustomPacketPayload payload)) {
+			CustomPacketPayload newPayload = ModdedPackets.process(payload, player, toClient);
+			return newPayload == payload ? packet : new ServerboundCustomPayloadPacket(newPayload);
+		}
+		return ModdedPackets.process(packet, player, toClient);
 	}
 
 	@FunctionalInterface
@@ -155,6 +183,16 @@ public class PacketTransformer {
 		return playerTransformer(player).Vector3D.wrap(packetVec3);
 	}
 
+	/**
+	 * Relative coordinates are offsets instead of positions, so they are left alone.
+	 */
+	private static PositionMoveRotation getClientChange(ServerPlayer player, PositionMoveRotation change, Set<Relative> relatives) {
+		double x = relatives.contains(Relative.X) ? change.position().x : getClientX(player, change.position().x);
+		double z = relatives.contains(Relative.Z) ? change.position().z : getClientZ(player, change.position().z);
+
+		return new PositionMoveRotation(new Vec3(x, change.position().y, z), change.deltaMovement(), change.yRot(), change.xRot());
+	}
+
 	private static AABB getClientAABB(ServerPlayer player, AABB packetAABB) {
 		return playerTransformer(player).AABoundingBox.unwrap(new AABB(player.getClientBlock()), packetAABB);
 	}
@@ -179,18 +217,48 @@ public class PacketTransformer {
 		return new ServerboundInteractPacket(packet.entityId(), packet.hand(), getServerVec3(player, packet.location()), packet.usingSecondaryAction());
 	}
 
+	/**
+	 * Until the client confirms a teleport, its movements are still those from before it. The server ignores them as well.
+	 */
+	private static void setMovedClientPosition(ServerPlayer player, double x, double z) {
+		if(player.connection.awaitingPositionFromClient != null) return;
+
+		player.setClientX(x);
+		player.setClientZ(z);
+	}
+
 	private static ServerboundMovePlayerPacket.Pos transformPacket(ServerboundMovePlayerPacket.Pos packet, ServerPlayer player) {
-		player.setClientX(packet.getX(0));
-		player.setClientZ(packet.getZ(0));
+		setMovedClientPosition(player, packet.getX(0), packet.getZ(0));
 
 		return new ServerboundMovePlayerPacket.Pos(getServerX(player, packet.getX(0)), packet.getY(0), getServerZ(player, packet.getZ(0)), packet.isOnGround(), packet.horizontalCollision());
 	}
 
 	private static ServerboundMovePlayerPacket.PosRot transformPacket(ServerboundMovePlayerPacket.PosRot packet, ServerPlayer player) {
-		player.setClientX(packet.getX(0));
-		player.setClientZ(packet.getZ(0));
+		setMovedClientPosition(player, packet.getX(0), packet.getZ(0));
 
 		return new ServerboundMovePlayerPacket.PosRot(getServerX(player, packet.getX(0)), packet.getY(0), getServerZ(player, packet.getZ(0)), packet.getYRot(0), packet.getXRot(0), packet.isOnGround(), packet.horizontalCollision());
+	}
+
+	/**
+	 * 26.3 has the client confirm teleports with its position, which is then handled like any other movement.
+	 */
+	private static ServerboundAcceptTeleportationPacket transformPacket(ServerboundAcceptTeleportationPacket packet, ServerPlayer player) {
+		player.setClientX(packet.x());
+		player.setClientZ(packet.z());
+
+		return new ServerboundAcceptTeleportationPacket(packet.id(), getServerX(player, packet.x()), packet.y(), getServerZ(player, packet.z()), packet.yRot(), packet.xRot());
+	}
+
+	private static ServerboundPickItemFromBlockPacket transformPacket(ServerboundPickItemFromBlockPacket packet, ServerPlayer player) {
+		return new ServerboundPickItemFromBlockPacket(getServerBlockPos(player, packet.pos()), packet.includeData());
+	}
+
+	private static ServerboundSetTestBlockPacket transformPacket(ServerboundSetTestBlockPacket packet, ServerPlayer player) {
+		return new ServerboundSetTestBlockPacket(getServerBlockPos(player, packet.position()), packet.mode(), packet.message());
+	}
+
+	private static ServerboundTestInstanceBlockActionPacket transformPacket(ServerboundTestInstanceBlockActionPacket packet, ServerPlayer player) {
+		return new ServerboundTestInstanceBlockActionPacket(getServerBlockPos(player, packet.pos()), packet.action(), packet.data());
 	}
 
 	private static ServerboundMoveVehiclePacket transformPacket(ServerboundMoveVehiclePacket packet, ServerPlayer player) {
@@ -348,14 +416,14 @@ public class PacketTransformer {
 	}
 
 	private static ClientboundPlayerPositionPacket transformPacket(ClientboundPlayerPositionPacket packet, ServerPlayer player) {
-		PositionMoveRotation change = packet.change();
 		Set<Relative> relatives = packet.relatives();
+		PositionMoveRotation change = getClientChange(player, packet.change(), relatives);
 
-		double x = relatives.contains(Relative.X) ? change.position().x : getClientX(player, change.position().x);
-		double z = relatives.contains(Relative.Z) ? change.position().z : getClientZ(player, change.position().z);
+		//The client is there by the time it receives anything sent after this, like the chunks around its new position
+		player.setClientX(change.position().x + (relatives.contains(Relative.X) ? player.getClientX() : 0));
+		player.setClientZ(change.position().z + (relatives.contains(Relative.Z) ? player.getClientZ() : 0));
 
-		PositionMoveRotation newChange = new PositionMoveRotation(new Vec3(x, change.position().y, z), change.deltaMovement(), change.yRot(), change.xRot());
-		return new ClientboundPlayerPositionPacket(packet.id(), newChange, relatives);
+		return new ClientboundPlayerPositionPacket(packet.id(), change, relatives);
 	}
 
 	private static ClientboundBlockEntityDataPacket transformPacket(ClientboundBlockEntityDataPacket packet, ServerPlayer player) {
@@ -391,13 +459,6 @@ public class PacketTransformer {
 				SynchedEntityData.DataValue<Optional<GlobalPos>> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.OPTIONAL_GLOBAL_POS, newGlobalPos);
 				repackedItems.add(newValue);
 			}
-			else if(dataValue.serializer().equals(EntityDataSerializers.VECTOR3)) {
-				Vector3fc value = (Vector3fc) dataValue.value();
-				Vector3f newVector3f = new Vector3f((float) getClientX(player, value.x()), value.y(), (float) getClientZ(player, value.z()));
-
-				SynchedEntityData.DataValue<Vector3fc> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.VECTOR3, newVector3f);
-				repackedItems.add(newValue);
-			}
 			else {
 				repackedItems.add(dataValue);
 			}
@@ -422,22 +483,62 @@ public class PacketTransformer {
 		);
 	}
 
+	/**
+	 * Sent instead of a relative move when an entity lands, crosses the world bounds, moves fast, or has not been synced for a while.
+	 */
+	private static ClientboundEntityPositionSyncPacket transformPacket(ClientboundEntityPositionSyncPacket packet, ServerPlayer player) {
+		PositionPath path;
+		if(packet.position() instanceof PositionPath.Stepped stepped) {
+			path = PositionPath.stepped(stepped.steps().stream().map(step -> new PositionStep(getClientVec3(player, step.position()), step.tickOffset())).toList());
+		}
+		else {
+			path = PositionPath.of(getClientVec3(player, packet.position().endPosition()));
+		}
+		return new ClientboundEntityPositionSyncPacket(packet.id(), path, packet.yRot(), packet.xRot(), packet.onGround());
+	}
+
+	private static ClientboundMoveMinecartPacket transformPacket(ClientboundMoveMinecartPacket packet, ServerPlayer player) {
+		return new ClientboundMoveMinecartPacket(packet.entityId(), packet.lerpSteps().stream()
+			.map(step -> new NewMinecartBehavior.MinecartStep(getClientVec3(player, step.position()), step.movement(), step.yRot(), step.xRot(), step.weight()))
+			.toList());
+	}
+
+	private static ClientboundAddTransientBlockPacket transformPacket(ClientboundAddTransientBlockPacket packet, ServerPlayer player) {
+		return new ClientboundAddTransientBlockPacket(getClientBlockPos(player, packet.getPos()), packet.getBlockState());
+	}
+
+	private static ClientboundGameTestHighlightPosPacket transformPacket(ClientboundGameTestHighlightPosPacket packet, ServerPlayer player) {
+		return new ClientboundGameTestHighlightPosPacket(getClientBlockPos(player, packet.absolutePos()), packet.relativePos());
+	}
+
+	private static ClientboundTrackedWaypointPacket transformPacket(ClientboundTrackedWaypointPacket packet, ServerPlayer player) {
+		TrackedWaypoint waypoint = packet.waypoint();
+		UUID id = waypoint.id().left().orElse(null);
+		if(id == null) return packet;
+
+		if((Object) waypoint instanceof TrackedWaypointPositionAccessor accessor) {
+			Vec3i position = accessor.circumnavigate$getPosition();
+			waypoint = TrackedWaypoint.setPosition(id, waypoint.icon(), getClientBlockPos(player, new BlockPos(position.getX(), position.getY(), position.getZ())));
+		}
+		else if((Object) waypoint instanceof TrackedWaypointChunkAccessor accessor) {
+			waypoint = TrackedWaypoint.setChunk(id, waypoint.icon(), getClientChunkPos(player, accessor.circumnavigate$getChunk()));
+		}
+		return new ClientboundTrackedWaypointPacket(packet.operation(), waypoint);
+	}
+
 	private static ClientboundMoveVehiclePacket transformPacket(ClientboundMoveVehiclePacket packet, ServerPlayer player) {
 		PositionAndRotation movingTo = packet.movingTo();
 		return new ClientboundMoveVehiclePacket(PositionAndRotation.of(getClientVec3(player, movingTo.position()), movingTo.yRot(), movingTo.xRot()));
 	}
 
 	private static ClientboundTeleportEntityPacket transformPacket(ClientboundTeleportEntityPacket packet, ServerPlayer player) {
-		PositionMoveRotation change = packet.change();
-		Vec3 position = getClientVec3(player, change.position());
-		PositionMoveRotation newChange = new PositionMoveRotation(position, change.deltaMovement(), change.yRot(), change.xRot());
-		return new ClientboundTeleportEntityPacket(packet.id(), newChange, packet.relatives(), packet.onGround());
+		return new ClientboundTeleportEntityPacket(packet.id(), getClientChange(player, packet.change(), packet.relatives()), packet.relatives(), packet.onGround());
 	}
 
 	private static ClientboundBundlePacket transformPacket(ClientboundBundlePacket packet, ServerPlayer player) {
 		List<Packet<? super ClientGamePacketListener>> outputPackets = new ArrayList<>();
 		packet.subPackets().forEach((subPacket) -> {
-			outputPackets.add(PacketTransformer.process(subPacket, player));
+			outputPackets.add(PacketTransformer.process(subPacket, player, true));
 		});
 
 		return new ClientboundBundlePacket(outputPackets);

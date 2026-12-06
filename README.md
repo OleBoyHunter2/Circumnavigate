@@ -126,5 +126,18 @@ Changes are pushed to every connected client immediately: the server sends the n
 
 Iris compatibility is compiled against Iris `1.11.7+mc26.3` (`compileOnly`, never bundled) and is only applied when Iris is loaded. It registers the chunk-space `dimensionBounds` uniform used by the bundled `Circumnavigate Curvature Shader`. It has not been runtime-tested with Iris installed in this environment.
 
+**Lithium**
 
+`fabric.mod.json` declares `lithium:options` overrides that turn off ten Lithium optimizations. They replace code Circumnavigate hooks, or read chunks directly with unwrapped coordinates, so they would crash or ignore the seam. `world.game_events.dispatch` is the one that crashed on world load. The rest of Lithium stays enabled, and players do not need to edit `lithium.properties`. When updating Lithium, recheck this list against `lithium-fabric-mixin-config.md` in its jar.
 
+**C2ME and ScalableLux**
+
+Both are supported through mixins in `compat.mixins.json`, which only apply when the mod is loaded, and were tested with C2ME `0.4.2-alpha.0.126+26.3` and ScalableLux `0.3.0-alpha.0.7+26.3`.
+
+- C2ME loads the chunks around a player itself. `c2me.PlayerNoTickLoaderMixin` makes it load those across the world bounds. Its native noise replaces the noise classes wrapped world generation hooks, so `c2me:incompatibleConfig` in `fabric.mod.json` turns that one option off.
+- ScalableLux replaces the light engines. `scalablelux.StarLightEngineMixin` gives it the chunks across the world bounds, and `scalablelux.SchedulingUtilMixin` locks them for its worker threads.
+
+**Other mods**
+
+- Hooks use `@WrapOperation` instead of `@Redirect`, as only one mod can redirect a call. Keep it that way: both Lithium and Create: Steam 'n' Rails redirect calls Circumnavigate needs.
+- Past the world bounds, the client and the server use different coordinates. `PacketTransformer` translates vanilla packets and `ModdedPackets` those of other mods, if they are records with a position. When updating Minecraft, check for new packets with a position: one that is missing makes things vanish for players who crossed the bounds.
