@@ -29,6 +29,21 @@
 	},
 	"accessWidener": "circumnavigate.accesswidener",
 	"custom": {
+		"c2me:incompatibleConfig": [
+			"vanillaWorldGenOptimizations.nativeAcceleration.enabled"
+		],
+		"lithium:options": {
+			"mixin.ai.non_poi_block_search": false,
+			"mixin.block.fluid.flow": false,
+			"mixin.block.redstone_wire": false,
+			"mixin.entity.collisions.intersection": false,
+			"mixin.entity.collisions.movement": false,
+			"mixin.minimal_nonvanilla.collisions.empty_space": false,
+			"mixin.world.explosions.block_raycast": false,
+			"mixin.world.explosions.entity_raycast": false,
+			"mixin.world.game_events.dispatch": false,
+			"mixin.world.raycast": false
+		},
 		"loom:injected_interfaces": {
 			"net/minecraft/server/level/ServerPlayer": ["com/fexl/circumnavigate/injected/ServerPlayerInjector"],
 			"net/minecraft/server/level/ChunkTracker": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],

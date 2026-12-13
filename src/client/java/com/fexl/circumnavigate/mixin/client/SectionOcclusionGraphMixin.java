@@ -22,6 +22,6 @@ public class SectionOcclusionGraphMixin {
 	 */
 	@Inject(method = "isInViewDistance(JJ)Z", at = @At("HEAD"))
 	public void isInViewDistance(long cameraSectionNode, long sectionNode, CallbackInfoReturnable<Boolean> cir) {
-		TransformerRequests.chunkMapTransformer = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getTransformer() : DimensionTransformer.DISABLED;
+		TransformerRequests.chunkMapTransformer.set(Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getTransformer() : DimensionTransformer.DISABLED);
 	}
 }

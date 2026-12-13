@@ -265,7 +265,7 @@ public class DimensionTransformer {
 			double maxZ = original.maxZ;
 
 			//Guard clause
-			if (!(Coord.X.isOver(minX) || Coord.X.isOver(maxX) || Coord.X.isOver(minZ) || Coord.X.isOver(maxZ))) return List.of(original);
+			if (!(Coord.X.isOver(minX) || Coord.X.isOver(maxX) || Coord.Z.isOver(minZ) || Coord.Z.isOver(maxZ))) return List.of(original);
 
 			double minXWrapped = Coord.X.wrap(minX);
 			double maxXWrapped = Coord.X.wrap(maxX);
@@ -286,8 +286,8 @@ public class DimensionTransformer {
 				list.add(new AABB(xCoordBoundMin, minY, minZ, maxXWrapped, maxY, maxZ));
 				list.add(new AABB(minXWrapped, minY, minZ, xCoordBoundMax, maxY, maxZ));
 			} else if (minZ != minZWrapped || maxZ != maxZWrapped) {
-				list.add(new AABB(minX, minY, minZWrapped, maxX, maxY, xCoordBoundMax));
-				list.add(new AABB(minX, minY, xCoordBoundMin, maxX, maxY, maxZWrapped));
+				list.add(new AABB(minX, minY, minZWrapped, maxX, maxY, zCoordBoundMax));
+				list.add(new AABB(minX, minY, zCoordBoundMin, maxX, maxY, maxZWrapped));
 			} else {
 				list.add(original);
 			}

@@ -5,6 +5,9 @@
 package com.fexl.circumnavigate.mixin.entity.collisions;
 
 import com.fexl.circumnavigate.core.DimensionTransformer;
+import com.fexl.circumnavigate.processing.WrappedEntities;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.Continuation;
@@ -35,6 +38,14 @@ public abstract class LevelMixin<T extends Entity> {
 	@ModifyVariable(method = {"getBlockState", "getFluidState", "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z", "removeBlock", "destroyBlock"}, at = @At("HEAD"), argsOnly = true, index = 1)
 	public BlockPos modifyBlockPos(BlockPos blockPos) {
 		return thiz.getTransformer().SSO().Block.wrap(blockPos);
+	}
+
+	/**
+	 * Entities push each other across the world bounds.
+	 */
+	@WrapMethod(method = "getPushableEntities")
+	public List<Entity> getWrappedPushableEntities(Entity entity, AABB bounds, Operation<List<Entity>> original) {
+		return WrappedEntities.get(thiz, bounds, box -> original.call(entity, box));
 	}
 
 	/**

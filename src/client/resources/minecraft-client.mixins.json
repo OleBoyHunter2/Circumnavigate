@@ -4,10 +4,13 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ClientToServerListener",
+    "CompassAngleStateMixin",
     "OptionsMixin",
     "SectionOcclusionGraphMixin",
     "debug.ChunkBorderRendererMixin",
     "debug.ClientDebugSubscriberMixin",
+    "debug.DebugEntryLookingAtStateMixin",
+    "debug.DebugEntryPositionMixin",
     "debug.DebugRendererMixin",
     "debug.DebugScreenEntriesMixin",
     "debug.KeyboardHandlerMixin",

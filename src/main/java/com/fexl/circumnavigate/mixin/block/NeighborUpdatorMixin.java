@@ -21,7 +21,10 @@ public interface NeighborUpdatorMixin {
 		return level.getTransformer().SSO().Block.wrap(blockPos);
 	}
 
-	@ModifyVariable(method = "executeShapeUpdate", at = @At("HEAD"), index = 3, argsOnly = true)
+	/**
+	 * Wraps the position being updated. 26.3 moved it ahead of the neighbour position and state (it was index 3 in 1.21.1).
+	 */
+	@ModifyVariable(method = "executeShapeUpdate", at = @At("HEAD"), index = 2, argsOnly = true)
 	private static BlockPos wrapBlockPos(BlockPos blockPos, @Local(argsOnly = true) LevelAccessor level) {
 		if(level instanceof ServerLevel serverLevel) {
 			return serverLevel.getTransformer().Block.wrap(blockPos);

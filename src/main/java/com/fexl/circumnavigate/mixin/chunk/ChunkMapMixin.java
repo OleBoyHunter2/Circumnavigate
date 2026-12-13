@@ -2,6 +2,8 @@
 
 package com.fexl.circumnavigate.mixin.chunk;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.fexl.circumnavigate.accessors.TransformerAccessor;
 import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.fexl.circumnavigate.storage.TransformerRequests;
@@ -12,7 +14,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -34,7 +35,7 @@ public abstract class ChunkMapMixin {
 		DimensionTransformer transformer = player.level().getTransformer();
 
 		//Stores the serverLevel for usage further down the call chain where it was not passed.
-		TransformerRequests.chunkMapTransformer = transformer;
+		TransformerRequests.chunkMapTransformer.set(transformer);
 
 		cir.setReturnValue(player.getChunkTrackingView().contains(x, z) && !player.connection.chunkSender.isPending(ChunkPos.pack(transformer.Chunk.X.unwrap(player.getClientChunk().x(), x), transformer.Chunk.Z.unwrap(player.getClientChunk().z(), z))));
 	}
@@ -42,9 +43,9 @@ public abstract class ChunkMapMixin {
 	/**
 	 * Gives ChunkTrackingView.Positioned instances a WorldTransformer when they are created (this is the only place they are created)
 	 */
-	@Redirect(method = "updateChunkTracking", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;of(Lnet/minecraft/world/level/ChunkPos;I)Lnet/minecraft/server/level/ChunkTrackingView;"))
-	public ChunkTrackingView setChunkTransformer(ChunkPos center, int viewDistance) {
-		ChunkTrackingView.Positioned newView = (ChunkTrackingView.Positioned) ChunkTrackingView.of(center, viewDistance);
+	@WrapOperation(method = "updateChunkTracking", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;of(Lnet/minecraft/world/level/ChunkPos;I)Lnet/minecraft/server/level/ChunkTrackingView;"))
+	public ChunkTrackingView setChunkTransformer(ChunkPos center, int viewDistance, Operation<ChunkTrackingView> original) {
+		ChunkTrackingView.Positioned newView = (ChunkTrackingView.Positioned) original.call(center, viewDistance);
 		((TransformerAccessor) (Object) newView).setTransformer(level.getTransformer());
 		return newView;
 	}
@@ -53,9 +54,17 @@ public abstract class ChunkMapMixin {
 	 * Stores the serverLevel for usage further down the call chain and remembers the view center so a large
 	 * jump can be detected after the view has been applied.
 	 */
+	@Inject(method = "onChunkReadyToSend", at = @At("HEAD"))
+	public void captureLevel(CallbackInfo ci) {
+		TransformerRequests.chunkMapTransformer.set(this.level.getTransformer());
+	}
+
+	/**
+	 * Stores the serverLevel for usage further down the call chain where it was not passed.
+	 */
 	@Inject(method = "applyChunkTrackingView", at = @At("HEAD"))
 	public void captureLevel(ServerPlayer player, ChunkTrackingView chunkTrackingView, CallbackInfo ci) {
-		TransformerRequests.chunkMapTransformer = player.level().getTransformer();
+		TransformerRequests.chunkMapTransformer.set(player.level().getTransformer());
 		circumnavigate$previousViewCenter = player.getChunkTrackingView() instanceof ChunkTrackingView.Positioned positioned ? positioned.center() : null;
 	}
 
@@ -98,14 +107,6 @@ public abstract class ChunkMapMixin {
 		double d = SectionPos.sectionToBlockCoord(chunkPos.x(), 8);
 		double e = SectionPos.sectionToBlockCoord(chunkPos.z(), 8);
 
-		DimensionTransformer transformer = TransformerRequests.chunkMapTransformer;
-		if (transformer == null) {
-			double xd = d - pos.x;
-			double zd = e - pos.z;
-			cir.setReturnValue(xd * xd + zd * zd);
-			return;
-		}
-
-		cir.setReturnValue(transformer.Coord.sqrDistToBounds(pos.x, 0, pos.z, d, 0, e));
+		cir.setReturnValue(TransformerRequests.chunkMapTransformer.get().Coord.sqrDistToBounds(pos.x, 0, pos.z, d, 0, e));
 	}
 }

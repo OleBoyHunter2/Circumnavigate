@@ -4,6 +4,8 @@
 
 package com.fexl.circumnavigate.mixin.entity.collisions;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.google.common.collect.Lists;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -24,7 +26,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
@@ -36,18 +37,18 @@ public interface EntityGetterMixin {
 	/**
 	 * Determines if two entity bounding boxes intersect. Modified to support wrapped worlds.
 	 */
-	@Redirect(method = "isUnobstructed", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/shapes/Shapes;joinIsNotEmpty(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Z"))
-	default boolean wrapAABB(VoxelShape shape1, VoxelShape shape2, BooleanOp resultOperator, @Local(argsOnly = true) @Nullable Entity entity) {
+	@WrapOperation(method = "isUnobstructed", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/shapes/Shapes;joinIsNotEmpty(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Z"))
+	default boolean wrapAABB(VoxelShape shape1, VoxelShape shape2, BooleanOp resultOperator, Operation<Boolean> original, @Local(argsOnly = true) @Nullable Entity entity) {
 		EntityGetter thiz = (EntityGetter) (Object) this;
 
 		if(this instanceof ServerLevel level) {
 			DimensionTransformer transformer = level.getTransformer();
 			VoxelShape result = Shapes.create(transformer.AABoundingBox.unwrap(shape1.bounds(), shape2.bounds()));
 
-			return Shapes.joinIsNotEmpty(shape1, result, resultOperator);
+			return original.call(shape1, result, resultOperator);
 		}
 
-		return Shapes.joinIsNotEmpty(shape1, shape2, resultOperator);
+		return original.call(shape1, shape2, resultOperator);
 	}
 
 	/**

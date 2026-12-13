@@ -14,7 +14,12 @@ import java.util.List;
  * Storage for context propagation down call stacks.
  */
 public class TransformerRequests {
-	public static DimensionTransformer chunkMapTransformer;
+	/**
+	 * The dimension whose chunk tracking is being evaluated. It is kept per thread, because the client of a singleplayer world
+	 * evaluates its own at the same time as the server.
+	 */
+	public static final ThreadLocal<DimensionTransformer> chunkMapTransformer = ThreadLocal.withInitial(() -> DimensionTransformer.DISABLED);
+
 	public static MinecraftServer server = null;
 	public static ServerLevel noiseLevel;
 	public static List<ChunkAccess> structureChunks = new ArrayList<>();
